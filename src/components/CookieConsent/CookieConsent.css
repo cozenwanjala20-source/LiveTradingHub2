@@ -1,0 +1,170 @@
+.cookie-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 24px;
+    background: rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(3px);
+}
+
+.cookie-card {
+    width: 100%;
+    max-width: 430px;
+    padding: 25px;
+    border-radius: 18px;
+    background: #101827;
+    color: #ffffff;
+    border: 1px solid rgba(0, 188, 212, 0.35);
+    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.4);
+    animation: cookieSlide 0.4s ease;
+}
+
+.cookie-icon {
+    font-size: 32px;
+    margin-bottom: 12px;
+}
+
+.cookie-card h2 {
+    font-size: 22px;
+    margin: 0 0 12px;
+}
+
+.cookie-description {
+    color: #bdc8d8;
+    font-size: 14px;
+    line-height: 1.7;
+    margin-bottom: 20px;
+}
+
+.cookie-options {
+    margin-bottom: 18px;
+}
+
+.cookie-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 14px 0;
+    border-top: 1px solid #293449;
+}
+
+.cookie-option strong {
+    display: block;
+    font-size: 14px;
+}
+
+.cookie-option small {
+    display: block;
+    color: #aab6c8;
+    font-size: 12px;
+    margin-top: 5px;
+    line-height: 1.5;
+}
+
+.cookie-option input {
+    width: 19px;
+    height: 19px;
+    accent-color: #00bcd4;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.always-on {
+    color: #00d6b2;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.cookie-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.cookie-actions button {
+    width: 100%;
+    padding: 13px;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+
+.cookie-accept {
+    background: #00bcd4;
+    border: 1px solid #00bcd4;
+    color: #06131b;
+}
+
+.cookie-accept:hover {
+    background: #00d6ee;
+}
+
+.cookie-reject {
+    background: transparent;
+    color: #ffffff;
+    border: 1px solid #526176;
+}
+
+.cookie-reject:hover {
+    border-color: #00bcd4;
+}
+
+.cookie-customize {
+    background: #202c40;
+    color: white;
+    border: 1px solid #34445c;
+}
+
+.cookie-links {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    margin-top: 18px;
+}
+
+.cookie-links a {
+    color: #00c5dc;
+    font-size: 12px;
+    text-decoration: none;
+}
+
+.cookie-settings-trigger {
+    position: fixed;
+    bottom: 15px;
+    left: 15px;
+    z-index: 9998;
+    padding: 10px 15px;
+    border-radius: 30px;
+    background: #101827;
+    color: #00c5dc;
+    border: 1px solid #00bcd4;
+    cursor: pointer;
+}
+
+@keyframes cookieSlide {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 480px) {
+    .cookie-overlay {
+        padding: 12px;
+    }
+
+    .cookie-card {
+        padding: 20px;
+    }
+}

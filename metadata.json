@@ -1,0 +1,6 @@
+{
+  "name": "LiveMarketHub",
+  "description": "AI-assisted Forex & Cryptocurrency trading, digital wallet, M-Pesa & crypto payments, double-entry ledger, and multi-platform fintech dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LiveMarketHub</string>
+    <string name="title_activity_main">LiveMarketHub</string>
+    <string name="package_name">com.livemarkethub.app</string>
+    <string name="custom_url_scheme">com.livemarkethub.app</string>
+</resources>

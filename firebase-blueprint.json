@@ -1,0 +1,273 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Account profile, contact phone, KYC/2FA flags, and trading mode preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 0, "maxLength": 24 },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "kycStatus": { "type": "string", "enum": ["unverified", "pending", "verified", "rejected"] },
+        "twoFactorEnabled": { "type": "boolean" },
+        "emailVerified": { "type": "boolean" },
+        "phoneVerified": { "type": "boolean" },
+        "liveModeConfirmed": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "demoCapitalMinor": { "type": "integer" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "kycStatus", "twoFactorEnabled", "liveModeConfirmed", "accountStatus", "demoCapitalMinor", "role", "createdAt", "updatedAt"]
+    },
+    "WalletAccount": {
+      "title": "WalletAccount",
+      "description": "Multi-currency wallet balance stored strictly in integer minor units.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "currency": { "type": "string", "enum": ["KES", "USD", "USDT", "BTC", "ETH"] },
+        "availableMinor": { "type": "integer" },
+        "pendingDepositMinor": { "type": "integer" },
+        "pendingWithdrawalMinor": { "type": "integer" },
+        "allocatedMinor": { "type": "integer" },
+        "isDemo": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "currency", "availableMinor", "pendingDepositMinor", "pendingWithdrawalMinor", "allocatedMinor", "isDemo", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable double-entry financial ledger record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reference": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "debitAccount": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "creditAccount": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "currency": { "type": "string", "enum": ["KES", "USD", "USDT", "BTC", "ETH"] },
+        "amountMinor": { "type": "integer" },
+        "entryType": { "type": "string", "enum": ["deposit", "withdrawal", "trade_allocation", "trade_profit", "trade_loss", "fee", "refund", "demo_reset"] },
+        "mode": { "type": "string", "enum": ["demo", "live"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reference", "debitAccount", "creditAccount", "currency", "amountMinor", "entryType", "mode", "description", "createdAt"]
+    },
+    "DepositRecord": {
+      "title": "DepositRecord",
+      "description": "M-Pesa STK Push or Crypto deposit request record awaiting verified server confirmation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "method": { "type": "string", "enum": ["mpesa", "crypto"] },
+        "currency": { "type": "string", "enum": ["KES", "USD", "USDT", "BTC", "ETH"] },
+        "network": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "amountMinor": { "type": "integer" },
+        "phoneNumber": { "type": "string", "minLength": 0, "maxLength": 24 },
+        "depositAddress": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "txHash": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "providerRef": { "type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "awaiting_provider", "confirmed", "failed", "cancelled"] },
+        "sandboxMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "method", "currency", "network", "amountMinor", "providerRef", "status", "sandboxMode", "createdAt", "updatedAt"]
+    },
+    "WithdrawalRecord": {
+      "title": "WithdrawalRecord",
+      "description": "M-Pesa B2C or Crypto withdrawal request with review status and fees.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "method": { "type": "string", "enum": ["mpesa", "crypto"] },
+        "currency": { "type": "string", "enum": ["KES", "USD", "USDT", "BTC", "ETH"] },
+        "network": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "amountMinor": { "type": "integer" },
+        "feeMinor": { "type": "integer" },
+        "destination": { "type": "string", "minLength": 5, "maxLength": 128 },
+        "providerRef": { "type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "twoFactorConfirmed": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending_review", "processing", "completed", "failed", "rejected"] },
+        "sandboxMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "method", "currency", "network", "amountMinor", "feeMinor", "destination", "providerRef", "twoFactorConfirmed", "status", "sandboxMode", "createdAt", "updatedAt"]
+    },
+    "TradingPosition": {
+      "title": "TradingPosition",
+      "description": "Open or closed Demo/Live position with scaled integer prices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["demo", "live"] },
+        "market": { "type": "string", "enum": ["forex", "crypto"] },
+        "symbol": { "type": "string", "minLength": 3, "maxLength": 16 },
+        "side": { "type": "string", "enum": ["BUY", "SELL"] },
+        "quantityScaled": { "type": "integer" },
+        "entryPriceScaled": { "type": "integer" },
+        "stopLossScaled": { "type": "integer" },
+        "takeProfitScaled": { "type": "integer" },
+        "exitPriceScaled": { "type": "integer" },
+        "realizedPnlMinor": { "type": "integer" },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mode", "market", "symbol", "side", "quantityScaled", "entryPriceScaled", "stopLossScaled", "takeProfitScaled", "realizedPnlMinor", "status", "createdAt", "updatedAt"]
+    },
+    "TradingBot": {
+      "title": "TradingBot",
+      "description": "Automated rule-based trading bot configuration and performance tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "market": { "type": "string", "enum": ["forex", "crypto"] },
+        "symbol": { "type": "string", "minLength": 3, "maxLength": 16 },
+        "mode": { "type": "string", "enum": ["demo", "live"] },
+        "strategy": { "type": "string", "enum": ["ema_rsi_crossover", "macd_momentum", "bollinger_reversion"] },
+        "maxAllocationMinor": { "type": "integer" },
+        "riskPerTradeBps": { "type": "integer" },
+        "stopLossBps": { "type": "integer" },
+        "takeProfitBps": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "totalTrades": { "type": "integer" },
+        "realizedPnlMinor": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "market", "symbol", "mode", "strategy", "maxAllocationMinor", "riskPerTradeBps", "stopLossBps", "takeProfitBps", "status", "totalTrades", "realizedPnlMinor", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support inquiry with status tracking and admin replies.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["trading", "payment", "account", "technical"] },
+        "referenceId": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed"] },
+        "adminReply": { "type": "string", "minLength": 0, "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "category", "message", "status", "adminReply", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app alert for deposits, withdrawals, trades, and security events.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "category": { "type": "string", "enum": ["deposit", "withdrawal", "trade", "security", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "category", "read", "createdAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Global platform configuration controlled exclusively by admins.",
+      "type": "object",
+      "properties": {
+        "tradingPaused": { "type": "boolean" },
+        "mpesaMinDepositKesMinor": { "type": "integer" },
+        "mpesaMaxWithdrawalKesMinor": { "type": "integer" },
+        "mpesaWithdrawalFeeBps": { "type": "integer" },
+        "cryptoWithdrawalFeeUsdMinor": { "type": "integer" },
+        "maxLeverage": { "type": "integer" },
+        "announcement": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tradingPaused", "mpesaMinDepositKesMinor", "mpesaMaxWithdrawalKesMinor", "mpesaWithdrawalFeeBps", "cryptoWithdrawalFeeUsdMinor", "maxLeverage", "announcement", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable administrative action log.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "action", "targetType", "targetId", "details", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator directory.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Owner-isolated user profile and account preferences."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Trusted administrator lookup documents."
+    },
+    "/wallets/{userId}/accounts/{currency}": {
+      "schema": { "$ref": "WalletAccount" },
+      "description": "Customer real wallet accounts in minor integer units."
+    },
+    "/wallets/{userId}/demoAccounts/{currency}": {
+      "schema": { "$ref": "WalletAccount" },
+      "description": "Strictly separated virtual demo trading balances."
+    },
+    "/ledger/{entryId}": {
+      "schema": { "$ref": "LedgerEntry" },
+      "description": "Immutable double-entry accounting ledger."
+    },
+    "/deposits/{depositId}": {
+      "schema": { "$ref": "DepositRecord" },
+      "description": "M-Pesa and crypto deposit requests."
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "WithdrawalRecord" },
+      "description": "M-Pesa and crypto withdrawal requests."
+    },
+    "/positions/{positionId}": {
+      "schema": { "$ref": "TradingPosition" },
+      "description": "Demo and live trading positions."
+    },
+    "/bots/{botId}": {
+      "schema": { "$ref": "TradingBot" },
+      "description": "Automated trading bot configurations."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "SupportTicket" },
+      "description": "Customer support tickets."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "NotificationItem" },
+      "description": "In-app user notifications."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "PlatformConfig" },
+      "description": "Global platform configuration and risk settings."
+    },
+    "/adminLogs/{logId}": {
+      "schema": { "$ref": "AdminAuditLog" },
+      "description": "Immutable audit trail of admin actions."
+    }
+  }
+}

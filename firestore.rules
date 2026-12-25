@@ -1,0 +1,445 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core hardened helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'cozenwanjala20@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isCurrency(c) {
+      return c is string && c in ['KES', 'USD', 'USDT', 'BTC', 'ETH'];
+    }
+    function isSafeStr(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    // Entity validators (never reference resource/existing so safe on both create and update)
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['uid', 'email', 'fullName', 'kycStatus', 'twoFactorEnabled', 'liveModeConfirmed', 'accountStatus', 'demoCapitalMinor', 'role', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'fullName', 'phone', 'countryCode', 'kycStatus', 'twoFactorEnabled', 'emailVerified', 'phoneVerified', 'liveModeConfirmed', 'accountStatus', 'demoCapitalMinor', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && isSafeStr(d.email, 3, 200)
+        && isSafeStr(d.fullName, 1, 120)
+        && (!('phone' in d) || isSafeStr(d.phone, 0, 24))
+        && (!('countryCode' in d) || isSafeStr(d.countryCode, 2, 8))
+        && d.kycStatus in ['unverified', 'pending', 'verified', 'rejected']
+        && d.twoFactorEnabled is bool
+        && (!('emailVerified' in d) || d.emailVerified is bool)
+        && (!('phoneVerified' in d) || d.phoneVerified is bool)
+        && d.liveModeConfirmed is bool
+        && d.accountStatus in ['active', 'suspended']
+        && d.demoCapitalMinor is int && d.demoCapitalMinor >= 0 && d.demoCapitalMinor <= 100000000000
+        && d.role in ['user', 'admin']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidWalletAccount(d) {
+      return d.keys().hasAll(['userId', 'currency', 'availableMinor', 'pendingDepositMinor', 'pendingWithdrawalMinor', 'allocatedMinor', 'isDemo', 'updatedAt'])
+        && d.keys().hasOnly(['userId', 'currency', 'availableMinor', 'pendingDepositMinor', 'pendingWithdrawalMinor', 'allocatedMinor', 'isDemo', 'updatedAt'])
+        && isValidId(d.userId)
+        && isCurrency(d.currency)
+        && d.availableMinor is int && d.availableMinor >= 0 && d.availableMinor <= 1000000000000
+        && d.pendingDepositMinor is int && d.pendingDepositMinor >= 0 && d.pendingDepositMinor <= 1000000000000
+        && d.pendingWithdrawalMinor is int && d.pendingWithdrawalMinor >= 0 && d.pendingWithdrawalMinor <= 1000000000000
+        && d.allocatedMinor is int && d.allocatedMinor >= 0 && d.allocatedMinor <= 1000000000000
+        && d.isDemo is bool
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(d) {
+      return d.keys().hasAll(['userId', 'reference', 'debitAccount', 'creditAccount', 'currency', 'amountMinor', 'entryType', 'mode', 'description', 'createdAt'])
+        && d.keys().hasOnly(['userId', 'reference', 'debitAccount', 'creditAccount', 'currency', 'amountMinor', 'entryType', 'mode', 'description', 'createdAt'])
+        && isValidId(d.userId)
+        && isSafeStr(d.reference, 4, 64) && d.reference.matches('^[a-zA-Z0-9_\\-]+$')
+        && isSafeStr(d.debitAccount, 2, 80)
+        && isSafeStr(d.creditAccount, 2, 80)
+        && isCurrency(d.currency)
+        && d.amountMinor is int && d.amountMinor > 0 && d.amountMinor <= 1000000000000
+        && d.entryType in ['deposit', 'withdrawal', 'trade_allocation', 'trade_profit', 'trade_loss', 'fee', 'refund', 'demo_reset']
+        && d.mode in ['demo', 'live']
+        && isSafeStr(d.description, 1, 280)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidDeposit(d) {
+      return d.keys().hasAll(['userId', 'method', 'currency', 'network', 'amountMinor', 'providerRef', 'status', 'sandboxMode', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['userId', 'method', 'currency', 'network', 'amountMinor', 'phoneNumber', 'depositAddress', 'txHash', 'providerRef', 'status', 'sandboxMode', 'createdAt', 'updatedAt'])
+        && isValidId(d.userId)
+        && d.method in ['mpesa', 'crypto']
+        && isCurrency(d.currency)
+        && isSafeStr(d.network, 0, 40)
+        && d.amountMinor is int && d.amountMinor > 0 && d.amountMinor <= 1000000000000
+        && (!('phoneNumber' in d) || isSafeStr(d.phoneNumber, 0, 24))
+        && (!('depositAddress' in d) || isSafeStr(d.depositAddress, 0, 128))
+        && (!('txHash' in d) || isSafeStr(d.txHash, 0, 128))
+        && isSafeStr(d.providerRef, 4, 80) && d.providerRef.matches('^[a-zA-Z0-9_\\-]+$')
+        && d.status in ['pending', 'awaiting_provider', 'confirmed', 'failed', 'cancelled']
+        && d.sandboxMode is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidWithdrawal(d) {
+      return d.keys().hasAll(['userId', 'method', 'currency', 'network', 'amountMinor', 'feeMinor', 'destination', 'providerRef', 'twoFactorConfirmed', 'status', 'sandboxMode', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['userId', 'method', 'currency', 'network', 'amountMinor', 'feeMinor', 'destination', 'providerRef', 'twoFactorConfirmed', 'status', 'sandboxMode', 'createdAt', 'updatedAt'])
+        && isValidId(d.userId)
+        && d.method in ['mpesa', 'crypto']
+        && isCurrency(d.currency)
+        && isSafeStr(d.network, 0, 40)
+        && d.amountMinor is int && d.amountMinor > 0 && d.amountMinor <= 1000000000000
+        && d.feeMinor is int && d.feeMinor >= 0 && d.feeMinor <= 100000000000
+        && isSafeStr(d.destination, 5, 128)
+        && isSafeStr(d.providerRef, 4, 80) && d.providerRef.matches('^[a-zA-Z0-9_\\-]+$')
+        && d.twoFactorConfirmed is bool
+        && d.status in ['pending_review', 'processing', 'completed', 'failed', 'rejected']
+        && d.sandboxMode is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPosition(d) {
+      return d.keys().hasAll(['userId', 'mode', 'market', 'symbol', 'side', 'quantityScaled', 'entryPriceScaled', 'stopLossScaled', 'takeProfitScaled', 'realizedPnlMinor', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['userId', 'mode', 'market', 'symbol', 'side', 'quantityScaled', 'entryPriceScaled', 'stopLossScaled', 'takeProfitScaled', 'exitPriceScaled', 'realizedPnlMinor', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.userId)
+        && d.mode in ['demo', 'live']
+        && d.market in ['forex', 'crypto']
+        && isSafeStr(d.symbol, 3, 16)
+        && d.side in ['BUY', 'SELL']
+        && d.quantityScaled is int && d.quantityScaled > 0 && d.quantityScaled <= 1000000000000
+        && d.entryPriceScaled is int && d.entryPriceScaled > 0
+        && d.stopLossScaled is int && d.stopLossScaled >= 0
+        && d.takeProfitScaled is int && d.takeProfitScaled >= 0
+        && (!('exitPriceScaled' in d) || (d.exitPriceScaled is int && d.exitPriceScaled >= 0))
+        && d.realizedPnlMinor is int
+        && d.status in ['open', 'closed']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidBot(d) {
+      return d.keys().hasAll(['userId', 'name', 'market', 'symbol', 'mode', 'strategy', 'maxAllocationMinor', 'riskPerTradeBps', 'stopLossBps', 'takeProfitBps', 'status', 'totalTrades', 'realizedPnlMinor', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['userId', 'name', 'market', 'symbol', 'mode', 'strategy', 'maxAllocationMinor', 'riskPerTradeBps', 'stopLossBps', 'takeProfitBps', 'status', 'totalTrades', 'realizedPnlMinor', 'createdAt', 'updatedAt'])
+        && isValidId(d.userId)
+        && isSafeStr(d.name, 2, 64)
+        && d.market in ['forex', 'crypto']
+        && isSafeStr(d.symbol, 3, 16)
+        && d.mode in ['demo', 'live']
+        && d.strategy in ['ema_rsi_crossover', 'macd_momentum', 'bollinger_reversion']
+        && d.maxAllocationMinor is int && d.maxAllocationMinor > 0 && d.maxAllocationMinor <= 100000000000
+        && d.riskPerTradeBps is int && d.riskPerTradeBps >= 10 && d.riskPerTradeBps <= 1000
+        && d.stopLossBps is int && d.stopLossBps >= 10 && d.stopLossBps <= 2000
+        && d.takeProfitBps is int && d.takeProfitBps >= 10 && d.takeProfitBps <= 5000
+        && d.status in ['active', 'paused']
+        && d.totalTrades is int && d.totalTrades >= 0
+        && d.realizedPnlMinor is int
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTicket(d) {
+      return d.keys().hasAll(['userId', 'subject', 'category', 'message', 'status', 'adminReply', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['userId', 'subject', 'category', 'referenceId', 'message', 'status', 'adminReply', 'createdAt', 'updatedAt'])
+        && isValidId(d.userId)
+        && isSafeStr(d.subject, 3, 120)
+        && d.category in ['trading', 'payment', 'account', 'technical']
+        && (!('referenceId' in d) || isSafeStr(d.referenceId, 0, 80))
+        && isSafeStr(d.message, 5, 1500)
+        && d.status in ['open', 'in_progress', 'resolved', 'closed']
+        && isSafeStr(d.adminReply, 0, 1500)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidNotification(d) {
+      return d.keys().hasAll(['userId', 'title', 'message', 'category', 'read', 'createdAt'])
+        && d.keys().hasOnly(['userId', 'title', 'message', 'category', 'read', 'createdAt'])
+        && isValidId(d.userId)
+        && isSafeStr(d.title, 2, 100)
+        && isSafeStr(d.message, 2, 400)
+        && d.category in ['deposit', 'withdrawal', 'trade', 'security', 'system']
+        && d.read is bool
+        && d.createdAt is timestamp;
+    }
+
+    function isValidPlatformConfig(d) {
+      return d.keys().hasAll(['tradingPaused', 'mpesaMinDepositKesMinor', 'mpesaMaxWithdrawalKesMinor', 'mpesaWithdrawalFeeBps', 'cryptoWithdrawalFeeUsdMinor', 'maxLeverage', 'announcement', 'updatedAt'])
+        && d.keys().hasOnly(['tradingPaused', 'mpesaMinDepositKesMinor', 'mpesaMaxWithdrawalKesMinor', 'mpesaWithdrawalFeeBps', 'cryptoWithdrawalFeeUsdMinor', 'maxLeverage', 'announcement', 'updatedAt'])
+        && d.tradingPaused is bool
+        && d.mpesaMinDepositKesMinor is int && d.mpesaMinDepositKesMinor >= 100
+        && d.mpesaMaxWithdrawalKesMinor is int && d.mpesaMaxWithdrawalKesMinor >= 1000
+        && d.mpesaWithdrawalFeeBps is int && d.mpesaWithdrawalFeeBps >= 0 && d.mpesaWithdrawalFeeBps <= 1000
+        && d.cryptoWithdrawalFeeUsdMinor is int && d.cryptoWithdrawalFeeUsdMinor >= 0 && d.cryptoWithdrawalFeeUsdMinor <= 100000
+        && d.maxLeverage is int && d.maxLeverage >= 1 && d.maxLeverage <= 100
+        && isSafeStr(d.announcement, 0, 400)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAdminLog(d) {
+      return d.keys().hasAll(['adminUid', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
+        && d.keys().hasOnly(['adminUid', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
+        && isValidId(d.adminUid)
+        && isSafeStr(d.action, 2, 80)
+        && isSafeStr(d.targetType, 2, 40)
+        && isSafeStr(d.targetId, 1, 128)
+        && isSafeStr(d.details, 2, 500)
+        && d.createdAt is timestamp;
+    }
+
+    // Users (PII strictly isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'user'
+        && incoming().accountStatus == 'active'
+        && incoming().kycStatus == 'unverified'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'kycStatus', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'countryCode', 'twoFactorEnabled', 'liveModeConfirmed', 'demoCapitalMinor', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().kycStatus == 'pending' && existing().kycStatus == 'unverified' && incoming().diff(existing()).affectedKeys().hasOnly(['kycStatus', 'phone', 'countryCode', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Admin directory
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Wallets: Real accounts (strictly immutable balance increments from client!) vs Demo accounts
+    match /wallets/{userId}/accounts/{currency} {
+      allow get: if isValidId(userId) && isCurrency(currency) && (isOwner(userId) || isAdmin());
+      allow list: if isOwner(userId) || isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId) && isCurrency(currency)
+        && isValidWalletAccount(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().currency == currency
+        && incoming().isDemo == false
+        && incoming().availableMinor == 0
+        && incoming().pendingDepositMinor == 0
+        && incoming().pendingWithdrawalMinor == 0
+        && incoming().allocatedMinor == 0
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isCurrency(currency)
+        && isValidWalletAccount(incoming())
+        && incoming().userId == existing().userId
+        && incoming().currency == existing().currency
+        && incoming().isDemo == false
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['availableMinor', 'pendingDepositMinor', 'pendingWithdrawalMinor', 'allocatedMinor', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /wallets/{userId}/demoAccounts/{currency} {
+      allow get: if isValidId(userId) && isCurrency(currency) && (isOwner(userId) || isAdmin());
+      allow list: if isOwner(userId) || isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId) && isCurrency(currency)
+        && isValidWalletAccount(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().currency == currency
+        && incoming().isDemo == true
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isOwner(userId) && isCurrency(currency)
+        && isValidWalletAccount(incoming())
+        && incoming().userId == existing().userId
+        && incoming().currency == existing().currency
+        && incoming().isDemo == true
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['availableMinor', 'allocatedMinor', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Immutable double-entry ledger
+    match /ledger/{entryId} {
+      allow get: if isValidId(entryId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(entryId)
+        && isValidLedgerEntry(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && (incoming().mode == 'demo' || incoming().entryType in ['deposit', 'withdrawal']);
+      allow update, delete: if false;
+    }
+
+    // Deposits (clients can NEVER mark a deposit confirmed!)
+    match /deposits/{depositId} {
+      allow get: if isValidId(depositId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(depositId)
+        && isValidDeposit(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status in ['pending', 'awaiting_provider']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(depositId)
+        && isValidDeposit(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid && existing().status in ['pending', 'awaiting_provider'] && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid && existing().status in ['pending', 'awaiting_provider'] && incoming().diff(existing()).affectedKeys().hasOnly(['txHash', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Withdrawals (clients can NEVER mark completed!)
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(withdrawalId)
+        && isValidWithdrawal(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending_review'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(withdrawalId)
+        && isValidWithdrawal(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && existing().status in ['pending_review', 'processing']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Positions (terminal state locked once closed!)
+    match /positions/{positionId} {
+      allow get: if isValidId(positionId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(positionId)
+        && isValidPosition(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().mode == 'demo'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(positionId)
+        && isValidPosition(incoming())
+        && incoming().userId == existing().userId
+        && incoming().mode == existing().mode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'open'
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'exitPriceScaled', 'realizedPnlMinor', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid && incoming().status == 'closed' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'exitPriceScaled', 'realizedPnlMinor', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['stopLossScaled', 'takeProfitScaled', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Trading Bots
+    match /bots/{botId} {
+      allow get: if isValidId(botId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(botId)
+        && isValidBot(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().mode == 'demo'
+        && incoming().totalTrades == 0
+        && incoming().realizedPnlMinor == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(botId)
+        && isValidBot(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'maxAllocationMinor', 'riskPerTradeBps', 'stopLossBps', 'takeProfitBps', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(botId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Support Tickets
+    match /tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(ticketId)
+        && isValidTicket(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().adminReply == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(ticketId)
+        && isValidTicket(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && existing().userId == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if false;
+    }
+
+    // Platform Config (readable by signed-in users, writable only by admin)
+    match /platformConfig/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(configId)
+        && isValidPlatformConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Admin Audit Logs (immutable append-only)
+    match /adminLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId)
+        && isValidAdminLog(incoming())
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
